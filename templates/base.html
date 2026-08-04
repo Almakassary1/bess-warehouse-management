@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Bess WMS{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50:'#eef2ff',100:'#e0e7ff',200:'#c7d2fe',300:'#a5b4fc',400:'#818cf8',
+              500:'#6366f1',600:'#4f46e5',700:'#4338ca',800:'#3730a3',900:'#312e81'
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased">
+{% if current_user %}
+<div class="min-h-screen flex">
+  <!-- Sidebar -->
+  <aside class="w-64 shrink-0 bg-white border-r border-slate-200 flex flex-col fixed inset-y-0 left-0 z-20">
+    <div class="h-16 flex items-center gap-2 px-5 border-b border-slate-100">
+      <div class="w-8 h-8 rounded-lg bg-brand-600 flex items-center justify-center text-white">
+        <i data-lucide="warehouse" class="w-4.5 h-4.5"></i>
+      </div>
+      <span class="font-bold text-slate-900 tracking-tight">Bess WMS</span>
+    </div>
+
+    <nav class="flex-1 px-3 py-4 space-y-1 text-sm">
+      <a href="{{ url_for('dashboard') }}"
+         class="nav-link {{ 'nav-link-active' if request.endpoint == 'dashboard' else '' }}">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+      </a>
+      <a href="{{ url_for('items') }}"
+         class="nav-link {{ 'nav-link-active' if request.endpoint == 'items' else '' }}">
+        <i data-lucide="package" class="w-4 h-4"></i> Stok Barang
+      </a>
+
+      {% if current_user.role == 'admin' %}
+      <p class="px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Input Barang</p>
+      <a href="{{ url_for('stock_in') }}"
+         class="nav-link {{ 'nav-link-active' if request.endpoint == 'stock_in' else '' }}">
+        <i data-lucide="arrow-down-to-line" class="w-4 h-4 text-emerald-600"></i> Barang Masuk
+      </a>
+      <a href="{{ url_for('stock_out') }}"
+         class="nav-link {{ 'nav-link-active' if request.endpoint == 'stock_out' else '' }}">
+        <i data-lucide="arrow-up-from-line" class="w-4 h-4 text-rose-600"></i> Barang Keluar
+      </a>
+      {% endif %}
+
+      {% if current_user.role == 'management' %}
+      <p class="px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Monitoring</p>
+      <a href="{{ url_for('tracking') }}"
+         class="nav-link {{ 'nav-link-active' if request.endpoint == 'tracking' else '' }}">
+        <i data-lucide="list-tree" class="w-4 h-4"></i> Tracking Log
+      </a>
+      {% endif %}
+    </nav>
+
+    <div class="p-3 border-t border-slate-100">
+      <div class="flex items-center gap-2.5 px-2 py-2 rounded-xl bg-slate-50 mb-2">
+        <div class="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-semibold text-xs">
+          {{ current_user.name[:2]|upper }}
+        </div>
+        <div class="min-w-0">
+          <p class="text-xs font-semibold text-slate-800 truncate">{{ current_user.name }}</p>
+          <span class="inline-block text-[10px] font-medium px-1.5 py-0.5 rounded-full
+            {{ 'bg-brand-100 text-brand-700' if current_user.role == 'admin' else 'bg-amber-100 text-amber-700' }}">
+            {{ 'Admin' if current_user.role == 'admin' else 'Management' }}
+          </span>
+        </div>
+      </div>
+      <a href="{{ url_for('logout') }}" class="nav-link text-slate-500 hover:text-rose-600 hover:bg-rose-50">
+        <i data-lucide="log-out" class="w-4 h-4"></i> Keluar
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="flex-1 ml-64 flex flex-col min-h-screen">
+    <header class="h-16 bg-white/80 backdrop-blur border-b border-slate-200 flex items-center justify-between px-8 sticky top-0 z-10">
+      <h1 class="text-lg font-bold text-slate-900">{% block page_title %}Dashboard{% endblock %}</h1>
+      <p class="text-xs text-slate-400">Bess Project &middot; Kantor Pusat, Sawangan, Depok</p>
+    </header>
+
+    <main class="flex-1 px-8 py-6">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="mb-5 space-y-2">
+          {% for category, message in messages %}
+            <div class="flex items-center gap-2 text-sm px-4 py-2.5 rounded-xl border
+              {{ 'bg-emerald-50 border-emerald-200 text-emerald-700' if category == 'success' else 'bg-rose-50 border-rose-200 text-rose-700' }}">
+              <i data-lucide="{{ 'check-circle-2' if category == 'success' else 'alert-circle' }}" class="w-4 h-4 shrink-0"></i>
+              {{ message }}
+            </div>
+          {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+  {% block auth_content %}{% endblock %}
+{% endif %}
+
+<script>
+  lucide.createIcons();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

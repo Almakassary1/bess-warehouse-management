@@ -1,0 +1,6 @@
+warehouse.db
+warehouse.db-journal
+__pycache__/
+*.pyc
+.venv/
+venv/

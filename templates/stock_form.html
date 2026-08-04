@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% set is_in = (mode == 'in') %}
+{% block title %}{{ 'Barang Masuk' if is_in else 'Barang Keluar' }} &middot; Bess WMS{% endblock %}
+{% block page_title %}{{ 'Input Barang Masuk' if is_in else 'Input Barang Keluar' }}{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+  <div class="card p-6 lg:col-span-1 h-fit">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center
+        {{ 'bg-emerald-50 text-emerald-600' if is_in else 'bg-rose-50 text-rose-600' }}">
+        <i data-lucide="{{ 'arrow-down-to-line' if is_in else 'arrow-up-from-line' }}" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <h2 class="font-bold text-slate-800 text-sm">{{ 'Barang Masuk' if is_in else 'Barang Keluar' }}</h2>
+        <p class="text-xs text-slate-400">{{ 'Catat penerimaan stok baru' if is_in else 'Catat pengeluaran / pengiriman stok' }}</p>
+      </div>
+    </div>
+
+    <form method="post" class="space-y-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-500 mb-1.5">Pilih Barang</label>
+        <select name="item_id" required class="input">
+          <option value="">-- pilih barang --</option>
+          {% for item in all_items %}
+          <option value="{{ item.id }}">{{ item.sku }} &middot; {{ item.name }} (stok: {{ item.stock_qty }} {{ item.unit }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-500 mb-1.5">Jumlah</label>
+        <input type="number" name="qty" min="1" required class="input" placeholder="0">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-500 mb-1.5">Catatan (opsional)</label>
+        <textarea name="note" rows="3" class="input" placeholder="{{ 'Contoh: Restock dari supplier A' if is_in else 'Contoh: Pengiriman order #1234' }}"></textarea>
+      </div>
+      <button type="submit" class="btn w-full {{ 'btn-primary' if is_in else 'btn-danger' }}">
+        <i data-lucide="check" class="w-4 h-4"></i> Simpan {{ 'Barang Masuk' if is_in else 'Barang Keluar' }}
+      </button>
+    </form>
+  </div>
+
+  <div class="card overflow-hidden lg:col-span-2 h-fit">
+    <div class="px-5 pt-5 pb-1">
+      <h2 class="font-bold text-slate-800 text-sm">Referensi Stok Saat Ini</h2>
+    </div>
+    <div class="overflow-x-auto max-h-[26rem] overflow-y-auto">
+      <table class="data-table w-full mt-2">
+        <thead class="sticky top-0 bg-white">
+          <tr>
+            <th>SKU</th>
+            <th>Nama Barang</th>
+            <th>Stok</th>
+            <th>Satuan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in all_items %}
+          <tr>
+            <td class="font-mono text-xs text-slate-400">{{ item.sku }}</td>
+            <td class="font-medium text-slate-700">{{ item.name }}</td>
+            <td class="font-semibold {{ 'text-rose-600' if item.stock_qty <= item.min_stock else 'text-slate-800' }}">{{ item.stock_qty }}</td>
+            <td class="text-slate-400">{{ item.unit }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

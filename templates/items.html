@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Stok Barang &middot; Bess WMS{% endblock %}
+{% block page_title %}Stok Barang{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
+  <form method="get" class="flex-1 min-w-[220px] max-w-sm">
+    <div class="relative">
+      <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+      <input type="text" name="q" value="{{ q }}" placeholder="Cari SKU atau nama barang..."
+             class="input pl-9" onchange="this.form.submit()">
+    </div>
+  </form>
+
+  {% if current_user.role == 'admin' %}
+  <details class="relative">
+    <summary class="btn btn-primary cursor-pointer list-none">
+      <i data-lucide="plus" class="w-4 h-4"></i> Tambah Barang
+    </summary>
+    <div class="card p-4 mt-2 absolute right-0 z-30 w-80 shadow-lg">
+      <form method="post" action="{{ url_for('add_item') }}" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">SKU</label>
+          <input type="text" name="sku" required class="input" placeholder="SKU-011">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">Nama Barang</label>
+          <input type="text" name="name" required class="input" placeholder="Nama barang">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Kategori</label>
+            <input type="text" name="category" class="input" placeholder="Umum">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Satuan</label>
+            <input type="text" name="unit" class="input" placeholder="pcs">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">Stok Minimum</label>
+          <input type="number" name="min_stock" min="0" value="10" class="input">
+        </div>
+        <button type="submit" class="btn btn-primary w-full">Simpan Barang</button>
+      </form>
+    </div>
+  </details>
+  {% endif %}
+</div>
+
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="data-table w-full">
+      <thead>
+        <tr>
+          <th>SKU</th>
+          <th>Nama Barang</th>
+          <th>Kategori</th>
+          <th>Stok</th>
+          <th>Satuan</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td class="font-mono text-xs text-slate-400">{{ item.sku }}</td>
+          <td class="font-medium text-slate-700">{{ item.name }}</td>
+          <td><span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">{{ item.category }}</span></td>
+          <td class="font-semibold text-slate-800">{{ item.stock_qty }}</td>
+          <td class="text-slate-400">{{ item.unit }}</td>
+          <td>
+            {% if item.stock_qty <= item.min_stock %}
+            <span class="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">
+              <i data-lucide="alert-triangle" class="w-3 h-3"></i> Menipis
+            </span>
+            {% else %}
+            <span class="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">
+              <i data-lucide="check-circle-2" class="w-3 h-3"></i> Aman
+            </span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-slate-400 py-8">Tidak ada barang ditemukan.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
