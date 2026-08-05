@@ -42,9 +42,15 @@
 <div class="card overflow-hidden">
   <div class="flex items-center justify-between px-5 pt-5 pb-1">
     <h2 class="font-bold text-slate-800 text-sm">Log Pergerakan ({{ logs|length }} data)</h2>
-    <span class="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
-      <i data-lucide="eye" class="w-3.5 h-3.5"></i> Mode hanya-lihat
-    </span>
+    <div class="flex items-center gap-3">
+      <a href="{{ url_for('tracking_export', item_id=item_id, type=mtype, date_from=date_from, date_to=date_to) }}"
+         class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+      </a>
+      <span class="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
+        <i data-lucide="eye" class="w-3.5 h-3.5"></i> Mode hanya-lihat
+      </span>
+    </div>
   </div>
   <div class="overflow-x-auto">
     <table class="data-table w-full mt-2">

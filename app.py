@@ -1,3 +1,5 @@
+import csv
+import io
 import os
 import sqlite3
 from datetime import datetime, timedelta
@@ -5,7 +7,7 @@ from functools import wraps
 
 from flask import (
     Flask, render_template, request, redirect, url_for,
-    session, flash, g, abort
+    session, flash, g, abort, Response
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -268,6 +270,26 @@ def dashboard():
         chart_in.append(in_sum)
         chart_out.append(out_sum)
 
+    # stock distribution by category (for donut chart)
+    category_rows = db.execute(
+        "SELECT category, COALESCE(SUM(stock_qty),0) AS total FROM items GROUP BY category ORDER BY total DESC"
+    ).fetchall()
+    category_labels = [r["category"] for r in category_rows]
+    category_values = [r["total"] for r in category_rows]
+
+    # top 5 most-active items (by total qty moved, IN + OUT, all-time)
+    top_items = db.execute(
+        """
+        SELECT i.name AS item_name, i.unit AS item_unit, COALESCE(SUM(m.qty),0) AS total_moved
+        FROM items i
+        JOIN movements m ON m.item_id = i.id
+        GROUP BY i.id
+        ORDER BY total_moved DESC
+        LIMIT 5
+        """
+    ).fetchall()
+    max_moved = max([r["total_moved"] for r in top_items], default=0)
+
     return render_template(
         "dashboard.html",
         total_items=total_items,
@@ -278,6 +300,10 @@ def dashboard():
         chart_labels=chart_labels,
         chart_in=chart_in,
         chart_out=chart_out,
+        category_labels=category_labels,
+        category_values=category_values,
+        top_items=top_items,
+        max_moved=max_moved,
     )
 
 
@@ -412,6 +438,136 @@ def stock_out():
 
 
 # ---------------------------------------------------------------------------
+# Routes: history / koreksi (admin only) - edit & delete a movement entry
+# ---------------------------------------------------------------------------
+@app.route("/history")
+@role_required("admin")
+def history():
+    db = get_db()
+
+    item_id = request.args.get("item_id", "")
+    mtype = request.args.get("type", "")
+    date_from = request.args.get("date_from", "")
+    date_to = request.args.get("date_to", "")
+
+    query = """
+        SELECT m.*, i.name AS item_name, i.sku AS item_sku, i.unit AS item_unit, u.name AS user_name
+        FROM movements m
+        JOIN items i ON i.id = m.item_id
+        JOIN users u ON u.id = m.user_id
+        WHERE 1=1
+    """
+    params = []
+
+    if item_id:
+        query += " AND m.item_id = ?"
+        params.append(item_id)
+    if mtype in ("IN", "OUT"):
+        query += " AND m.type = ?"
+        params.append(mtype)
+    if date_from:
+        query += " AND date(m.created_at) >= ?"
+        params.append(date_from)
+    if date_to:
+        query += " AND date(m.created_at) <= ?"
+        params.append(date_to)
+
+    query += " ORDER BY m.created_at DESC, m.id DESC LIMIT 300"
+
+    logs = db.execute(query, params).fetchall()
+    all_items = db.execute("SELECT * FROM items ORDER BY name").fetchall()
+
+    return render_template(
+        "history.html",
+        logs=logs,
+        all_items=all_items,
+        item_id=item_id,
+        mtype=mtype,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+@app.route("/movements/<int:mid>/edit", methods=["GET", "POST"])
+@role_required("admin")
+def edit_movement(mid):
+    db = get_db()
+    movement = db.execute("SELECT * FROM movements WHERE id = ?", (mid,)).fetchone()
+    if movement is None:
+        abort(404)
+    all_items = db.execute("SELECT * FROM items ORDER BY name").fetchall()
+
+    if request.method == "POST":
+        new_item_id = request.form.get("item_id")
+        new_type = request.form.get("type")
+        new_qty = request.form.get("qty", "0")
+        new_note = request.form.get("note", "").strip()
+
+        try:
+            new_qty_val = int(new_qty)
+        except ValueError:
+            new_qty_val = 0
+
+        target_item = db.execute("SELECT * FROM items WHERE id = ?", (new_item_id,)).fetchone()
+
+        if not target_item or new_type not in ("IN", "OUT") or new_qty_val <= 0:
+            flash("Data koreksi tidak valid.", "error")
+            return redirect(url_for("edit_movement", mid=mid))
+
+        # Step 1: reverse the original effect on the original item
+        old_item = db.execute("SELECT * FROM items WHERE id = ?", (movement["item_id"],)).fetchone()
+        reverted_stock = old_item["stock_qty"] - movement["qty"] if movement["type"] == "IN" \
+            else old_item["stock_qty"] + movement["qty"]
+        db.execute("UPDATE items SET stock_qty = ? WHERE id = ?", (reverted_stock, old_item["id"]))
+
+        # Step 2: apply the new effect on the (possibly different) target item
+        current_target_stock = db.execute(
+            "SELECT stock_qty FROM items WHERE id = ?", (new_item_id,)
+        ).fetchone()[0]
+        final_stock = current_target_stock + new_qty_val if new_type == "IN" \
+            else current_target_stock - new_qty_val
+
+        if final_stock < 0:
+            db.rollback()
+            flash(f"Perubahan dibatalkan: stok akan menjadi minus ({final_stock}).", "error")
+            return redirect(url_for("edit_movement", mid=mid))
+
+        db.execute("UPDATE items SET stock_qty = ? WHERE id = ?", (final_stock, new_item_id))
+        db.execute(
+            "UPDATE movements SET item_id = ?, type = ?, qty = ?, note = ? WHERE id = ?",
+            (new_item_id, new_type, new_qty_val, new_note, mid),
+        )
+        db.commit()
+        flash("Data pergerakan berhasil dikoreksi.", "success")
+        return redirect(url_for("history"))
+
+    return render_template("edit_movement.html", movement=movement, all_items=all_items)
+
+
+@app.route("/movements/<int:mid>/delete", methods=["POST"])
+@role_required("admin")
+def delete_movement(mid):
+    db = get_db()
+    movement = db.execute("SELECT * FROM movements WHERE id = ?", (mid,)).fetchone()
+    if movement is None:
+        abort(404)
+    item = db.execute("SELECT * FROM items WHERE id = ?", (movement["item_id"],)).fetchone()
+
+    reverted_stock = item["stock_qty"] - movement["qty"] if movement["type"] == "IN" \
+        else item["stock_qty"] + movement["qty"]
+
+    if reverted_stock < 0:
+        flash("Tidak bisa dihapus: akan membuat stok minus.", "error")
+        return redirect(url_for("history"))
+
+    db.execute("UPDATE items SET stock_qty = ? WHERE id = ?", (reverted_stock, item["id"]))
+    db.execute("DELETE FROM movements WHERE id = ?", (mid,))
+    db.commit()
+    flash(f"Log '{item['name']}' dihapus dan stok telah dikembalikan.", "success")
+    return redirect(url_for("history"))
+
+
+# ---------------------------------------------------------------------------
 # Routes: tracking log (management only, read-only)
 # ---------------------------------------------------------------------------
 @app.route("/tracking")
@@ -460,6 +616,83 @@ def tracking():
         date_from=date_from,
         date_to=date_to,
     )
+
+
+# ---------------------------------------------------------------------------
+# CSV export (available to both roles for the log view they're allowed to see)
+# ---------------------------------------------------------------------------
+def _filtered_movements(item_id, mtype, date_from, date_to):
+    db = get_db()
+    query = """
+        SELECT m.*, i.name AS item_name, i.sku AS item_sku, i.unit AS item_unit, u.name AS user_name
+        FROM movements m
+        JOIN items i ON i.id = m.item_id
+        JOIN users u ON u.id = m.user_id
+        WHERE 1=1
+    """
+    params = []
+    if item_id:
+        query += " AND m.item_id = ?"
+        params.append(item_id)
+    if mtype in ("IN", "OUT"):
+        query += " AND m.type = ?"
+        params.append(mtype)
+    if date_from:
+        query += " AND date(m.created_at) >= ?"
+        params.append(date_from)
+    if date_to:
+        query += " AND date(m.created_at) <= ?"
+        params.append(date_to)
+    query += " ORDER BY m.created_at DESC, m.id DESC LIMIT 5000"
+    return db.execute(query, params).fetchall()
+
+
+def _csv_response(rows, filename):
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Waktu", "SKU", "Nama Barang", "Tipe", "Jumlah", "Satuan", "Dicatat Oleh", "Catatan"])
+    for m in rows:
+        writer.writerow([
+            m["created_at"],
+            m["item_sku"],
+            m["item_name"],
+            "Masuk" if m["type"] == "IN" else "Keluar",
+            m["qty"],
+            m["item_unit"],
+            m["user_name"],
+            m["note"] or "",
+        ])
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@app.route("/tracking/export")
+@role_required("management")
+def tracking_export():
+    rows = _filtered_movements(
+        request.args.get("item_id", ""),
+        request.args.get("type", ""),
+        request.args.get("date_from", ""),
+        request.args.get("date_to", ""),
+    )
+    fname = f"tracking-log-{datetime.now().strftime('%Y%m%d-%H%M')}.csv"
+    return _csv_response(rows, fname)
+
+
+@app.route("/history/export")
+@role_required("admin")
+def history_export():
+    rows = _filtered_movements(
+        request.args.get("item_id", ""),
+        request.args.get("type", ""),
+        request.args.get("date_from", ""),
+        request.args.get("date_to", ""),
+    )
+    fname = f"riwayat-barang-{datetime.now().strftime('%Y%m%d-%H%M')}.csv"
+    return _csv_response(rows, fname)
 
 
 # ---------------------------------------------------------------------------

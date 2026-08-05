@@ -82,12 +82,49 @@
   </div>
 </div>
 
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-5">
+  <!-- Category donut -->
+  <div class="card p-5">
+    <h2 class="font-bold text-slate-800 text-sm mb-4">Stok per Kategori</h2>
+    {% if category_labels %}
+    <canvas id="categoryChart" height="200"></canvas>
+    {% else %}
+    <p class="text-sm text-slate-400">Belum ada data barang.</p>
+    {% endif %}
+  </div>
+
+  <!-- Top active items -->
+  <div class="card p-5 lg:col-span-2">
+    <h2 class="font-bold text-slate-800 text-sm mb-4">Barang Paling Aktif Bergerak</h2>
+    {% if top_items %}
+    <div class="space-y-3.5">
+      {% for t in top_items %}
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-sm font-medium text-slate-700 truncate">{{ t.item_name }}</span>
+          <span class="text-xs font-semibold text-slate-500 shrink-0">{{ t.total_moved }} {{ t.item_unit }}</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+          <div class="h-full rounded-full bg-gradient-to-r from-brand-400 to-brand-600"
+               style="width: {{ (t.total_moved / max_moved * 100) if max_moved else 0 }}%"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-slate-400">Belum ada aktivitas pergerakan barang.</p>
+    {% endif %}
+  </div>
+</div>
+
 <!-- Recent activity -->
 <div class="card mt-5 overflow-hidden">
   <div class="flex items-center justify-between px-5 pt-5 pb-1">
     <h2 class="font-bold text-slate-800 text-sm">Aktivitas Terbaru</h2>
     {% if current_user.role == 'management' %}
     <a href="{{ url_for('tracking') }}" class="text-xs font-semibold text-brand-600 hover:text-brand-700">Lihat semua log &rarr;</a>
+    {% elif current_user.role == 'admin' %}
+    <a href="{{ url_for('history') }}" class="text-xs font-semibold text-brand-600 hover:text-brand-700">Riwayat &amp; koreksi &rarr;</a>
     {% endif %}
   </div>
   <div class="overflow-x-auto">
@@ -165,5 +202,27 @@
       }
     }
   });
+
+  {% if category_labels %}
+  const catCtx = document.getElementById('categoryChart');
+  new Chart(catCtx, {
+    type: 'doughnut',
+    data: {
+      labels: {{ category_labels|tojson }},
+      datasets: [{
+        data: {{ category_values|tojson }},
+        backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#f43f5e', '#0ea5e9', '#a855f7', '#84cc16'],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      cutout: '68%',
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 }, padding: 12 } }
+      }
+    }
+  });
+  {% endif %}
 </script>
 {% endblock %}
